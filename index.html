@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FluidGraph: a living graph of your code for your coding assistant</title>
+<meta name="description" content="FluidGraph knows what calls a function, what a change would break and which tests to run. It bolts onto 41 coding assistants. No model, no network, no dependencies. Free and open source under Apache 2.0.">
+<meta name="theme-color" content="#03040a">
+<meta property="og:title" content="FluidGraph">
+<meta property="og:description" content="A living graph of your code, wired into your coding assistant. Apache 2.0.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060f'/%3E%3Cg stroke='%2360e8ff' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M18 40 L32 20 L46 36 L30 48 Z'/%3E%3Cpath d='M32 20 L30 48' stroke='%23a78bff'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Ccircle cx='18' cy='40' r='4'/%3E%3Ccircle cx='32' cy='20' r='4.5'/%3E%3Ccircle cx='46' cy='36' r='4'/%3E%3Ccircle cx='30' cy='48' r='3.5' fill='%23ffd27a'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{
+  --ink:#eef3ff; --soft:#a9b4d6; --faint:#6f7aa3; --bg:#03040a;
+  --cyan:#5ce8ff; --violet:#a78bff; --pink:#ff6bd5; --gold:#ffd27a;
+  --line:rgba(160,180,255,.14); --card:rgba(8,11,26,.62);
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;background:var(--bg)}
+body{font-family:var(--sans);color:var(--ink);background:var(--bg);line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+::selection{background:rgba(92,232,255,.3)}
+#sky{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0}
+html.flat #sky{display:none}
+html.flat body{background:radial-gradient(80% 60% at 70% 30%,#1b1446 0%,transparent 60%),radial-gradient(60% 50% at 20% 80%,#06304a 0%,transparent 60%),var(--bg);background-attachment:fixed}
+#orbit{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+#orbit span{position:absolute;left:0;top:0;white-space:nowrap;font:600 12px/1 var(--sans);letter-spacing:.02em;padding:6px 10px;border-radius:99px;
+  color:#e9f6ff;background:rgba(10,16,40,.55);border:1px solid rgba(92,232,255,.28);box-shadow:0 0 18px rgba(92,232,255,.18);will-change:transform,opacity;opacity:0}
+#bar{position:fixed;left:0;top:0;height:2px;width:100%;transform-origin:0 50%;transform:scaleX(0);z-index:20;
+  background:linear-gradient(90deg,var(--cyan),var(--violet),var(--pink));box-shadow:0 0 12px var(--cyan)}
+nav{position:fixed;top:0;left:0;right:0;z-index:15;display:flex;align-items:center;justify-content:space-between;padding:18px clamp(18px,4vw,48px);
+  background:linear-gradient(180deg,rgba(3,4,10,.85),rgba(3,4,10,0));}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.01em;text-decoration:none;font-size:17px}
+.brand svg{width:28px;height:28px;filter:drop-shadow(0 0 8px rgba(92,232,255,.6))}
+nav ul{display:flex;gap:clamp(12px,2.4vw,30px);list-style:none;font-size:14px}
+nav ul a{text-decoration:none;color:var(--soft);transition:color .2s}
+nav ul a:hover{color:var(--ink)}
+nav .gh{padding:8px 14px;border:1px solid var(--line);border-radius:99px;color:var(--ink)!important;background:rgba(255,255,255,.03)}
+main{position:relative;z-index:2}
+section{position:relative;min-height:100vh;display:flex;align-items:center;padding:120px clamp(18px,6vw,96px)}
+.wrap{width:100%;max-width:1180px;margin:0 auto}
+.left{max-width:560px}
+#hero .left{position:relative}
+#measured .center,#pricing .center{position:relative}
+#measured .center::before,#pricing .center::before{content:"";position:absolute;inset:-25% -15%;z-index:-1;background:radial-gradient(closest-side,rgba(3,4,10,.72),rgba(3,4,10,0));pointer-events:none}
+#hero .left::before{content:"";position:absolute;inset:-18% -30% -22% -40%;z-index:-1;background:radial-gradient(closest-side,rgba(3,4,10,.78),rgba(3,4,10,0));pointer-events:none}
+.right{max-width:560px;margin-left:auto}
+.eyebrow{font:600 12px/1 var(--mono);letter-spacing:.28em;text-transform:uppercase;color:var(--cyan);display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.eyebrow::before{content:"";width:28px;height:1px;background:currentColor;box-shadow:0 0 8px currentColor}
+h1{font-size:clamp(54px,10vw,132px);line-height:.92;letter-spacing:-.045em;font-weight:800;margin-bottom:26px}
+h2{text-shadow:0 2px 30px rgba(3,4,10,.9);font-size:clamp(34px,5.2vw,64px);line-height:1.02;letter-spacing:-.035em;font-weight:750;margin-bottom:22px}
+h3{font-size:19px;letter-spacing:-.01em;margin-bottom:8px}
+.glow{background:linear-gradient(100deg,#fff 0%,#c9f6ff 30%,var(--cyan) 52%,var(--violet) 74%,var(--pink) 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 28px rgba(92,232,255,.35))}
+.lead{font-size:clamp(18px,1.9vw,22px);color:#d4dcf5;max-width:620px}
+p.body{color:var(--soft);font-size:17px;margin-top:14px;max-width:560px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05)}
+.cta{display:flex;flex-wrap:wrap;gap:14px;margin-top:34px;align-items:center}
+.copy{display:inline-flex;align-items:center;gap:14px;font:500 16px/1 var(--mono);padding:16px 18px 16px 20px;border-radius:14px;border:1px solid rgba(92,232,255,.35);
+  background:rgba(6,14,30,.7);color:#e8fbff;cursor:pointer;box-shadow:0 0 0 1px rgba(92,232,255,.06),0 0 30px rgba(92,232,255,.16);transition:transform .15s,box-shadow .2s}
+.copy:hover{transform:translateY(-1px);box-shadow:0 0 0 1px rgba(92,232,255,.2),0 0 44px rgba(92,232,255,.3)}
+.copy b{color:var(--cyan);font-weight:500}
+.copy i{font:600 11px/1 var(--sans);font-style:normal;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding-left:12px;border-left:1px solid var(--line)}
+.copy.done i{color:var(--gold)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:15px 20px;border-radius:14px;text-decoration:none;font-weight:600;font-size:15px;border:1px solid var(--line);background:rgba(255,255,255,.04);transition:background .2s,border-color .2s}
+.btn:hover{background:rgba(255,255,255,.08);border-color:rgba(160,180,255,.3)}
+.btn.primary{background:linear-gradient(135deg,rgba(92,232,255,.95),rgba(167,139,255,.95));color:#050714;border:0;box-shadow:0 10px 40px rgba(120,160,255,.35)}
+.btn.primary:hover{filter:brightness(1.08)}
+.pills{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.pill{font:500 13px/1 var(--sans);color:#cfe0ff;padding:9px 13px;border-radius:99px;border:1px solid var(--line);background:rgba(10,14,34,.55)}
+.pill em{font-style:normal;color:var(--cyan)}
+.scrollhint{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);font:600 11px/1 var(--mono);letter-spacing:.3em;color:var(--faint);text-transform:uppercase;display:flex;flex-direction:column;align-items:center;gap:12px}
+.scrollhint::after{content:"";width:1px;height:46px;background:linear-gradient(var(--cyan),transparent);animation:drip 2.2s infinite}
+@keyframes drip{0%{transform:scaleY(0);transform-origin:top}45%{transform:scaleY(1);transform-origin:top}55%{transform:scaleY(1);transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+.legend{display:grid;gap:14px;margin-top:28px}
+.legend div{display:flex;align-items:center;gap:14px;color:#d6defa;font-size:15px}
+.legend svg{flex:none}
+.legend small{color:var(--faint);font-size:13px;display:block}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:28px}
+.fact{padding:16px 18px;border-radius:14px;border:1px solid var(--line);background:rgba(8,11,26,.55)}
+.fact strong{display:block;font-size:28px;letter-spacing:-.03em}
+.fact span{color:var(--soft);font-size:13px}
+.term{font:13.5px/1.7 var(--mono);background:rgba(3,6,16,.86);border:1px solid rgba(92,232,255,.22);border-radius:16px;overflow:hidden;
+  box-shadow:0 30px 90px rgba(0,0,0,.55),0 0 60px rgba(92,232,255,.08)}
+.term header{display:flex;gap:7px;padding:12px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
+.term header i{width:11px;height:11px;border-radius:50%;background:#2a3150}
+.term header i:first-child{background:#ff5f7a}.term header i:nth-child(2){background:#ffcf5c}.term header i:nth-child(3){background:#3ee08f}
+.term pre{padding:18px 20px 22px;white-space:pre-wrap;min-height:270px;color:#cfe2ff}
+.term .p{color:var(--cyan)}.term .k{color:var(--gold)}.term .d{color:var(--faint)}.term .h{color:#fff}
+.caret{display:inline-block;width:8px;height:1.1em;background:var(--cyan);vertical-align:-2px;animation:blink 1s steps(1) infinite;box-shadow:0 0 10px var(--cyan)}
+@keyframes blink{50%{opacity:0}}
+.hook{margin-top:18px;font:13px/1.6 var(--mono);color:#dfe8ff;border-left:2px solid var(--gold);padding:10px 14px;background:rgba(255,210,122,.06);border-radius:0 10px 10px 0}
+.hook b{color:var(--gold);font-weight:500}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:30px}
+.stat{padding:26px;border-radius:20px;border:1px solid var(--line);background:var(--card)}
+.stat .n{font-size:clamp(46px,6vw,76px);font-weight:800;letter-spacing:-.05em;line-height:1}
+.stat .vs{margin-top:10px;color:var(--soft);font-size:14px}
+.stat .vs b{color:#fff}
+.meter{height:6px;border-radius:9px;background:rgba(255,255,255,.07);margin-top:16px;overflow:hidden;position:relative}
+.meter u{position:absolute;inset:0 auto 0 0;width:0;border-radius:9px;background:linear-gradient(90deg,var(--cyan),var(--violet));box-shadow:0 0 14px var(--cyan);transition:width 1.6s cubic-bezier(.2,.8,.2,1)}
+.meter u.base{background:rgba(255,255,255,.28);box-shadow:none;height:2px;top:2px}
+.note{margin-top:22px;padding:16px 18px;border-radius:14px;border:1px dashed rgba(255,210,122,.4);color:#f3e6c8;font-size:14px;background:rgba(255,210,122,.04)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:34px}
+.cols .card{padding:24px}
+.cols p{color:var(--soft);font-size:15px}
+.ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;margin-bottom:16px;background:rgba(92,232,255,.08);border:1px solid rgba(92,232,255,.25)}
+#pricing{display:block;padding-top:140px}
+.center{text-align:center;margin:0 auto}
+.toggle{display:inline-flex;padding:5px;border-radius:99px;border:1px solid var(--line);background:rgba(8,11,26,.7);margin:26px auto 0;gap:4px}
+.toggle button{font:600 14px/1 var(--sans);color:var(--soft);background:none;border:0;padding:11px 18px;border-radius:99px;cursor:pointer}
+.toggle button.on{color:#050714;background:linear-gradient(135deg,var(--cyan),var(--violet))}
+.toggle button small{font-weight:700;color:var(--gold);margin-left:6px}
+.toggle button.on small{color:#2a1a00}
+.tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:40px;text-align:left}
+.tier{position:relative;display:flex;flex-direction:column;padding:28px 24px;border-radius:22px;border:1px solid var(--line);background:var(--card);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.tier.hot{border-color:transparent;background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(140deg,var(--cyan),var(--violet),var(--pink)) border-box;
+  box-shadow:0 0 70px rgba(120,150,255,.22)}
+.tier .tag{position:absolute;top:-12px;left:24px;font:700 11px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;padding:7px 10px;border-radius:99px;color:#050714;background:linear-gradient(135deg,var(--cyan),var(--violet))}
+.tier h3{font-size:20px}
+.tier .who{color:var(--faint);font-size:13px;min-height:20px}
+.price{margin:18px 0 4px;display:flex;align-items:baseline;gap:6px}
+.price b{font-size:44px;letter-spacing:-.04em}
+.price span{color:var(--soft);font-size:14px}
+.bill{color:var(--faint);font-size:13px;min-height:20px}
+.tier ul{list-style:none;margin:22px 0 26px;display:grid;gap:10px;font-size:14.5px;color:#d3dbf6}
+.tier li{display:flex;gap:10px;align-items:flex-start}
+.tier li::before{content:"";flex:none;width:6px;height:6px;margin-top:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.tier li.plus{color:var(--soft);font-size:13px}
+.tier li.plus::before{background:none;box-shadow:none;width:0;margin:0}
+.tier .btn{margin-top:auto;justify-content:center}
+.soon{display:inline-block;margin-left:8px;font:700 10px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;padding:5px 7px;border-radius:6px;color:var(--gold);border:1px solid rgba(255,210,122,.35);vertical-align:3px}
+.fine{color:var(--faint);font-size:13px;margin-top:22px}
+footer{position:relative;z-index:2;padding:80px clamp(18px,6vw,96px) 60px;border-top:1px solid var(--line);background:linear-gradient(180deg,rgba(3,4,10,0),rgba(3,4,10,.9) 40%)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:30px;justify-content:space-between;align-items:flex-end}
+footer p{color:var(--faint);font-size:14px;max-width:520px}
+footer nav{position:static;background:none;padding:0}
+footer ul{display:flex;flex-wrap:wrap;gap:22px;list-style:none;font-size:14px}
+footer ul a{color:var(--soft);text-decoration:none}
+footer ul a:hover{color:#fff}
+.rise{opacity:0;transform:translateY(34px);transition:opacity 1s cubic-bezier(.2,.7,.2,1),transform 1s cubic-bezier(.2,.7,.2,1)}
+.rise.in{opacity:1;transform:none}
+.rise.d1{transition-delay:.12s}.rise.d2{transition-delay:.24s}.rise.d3{transition-delay:.36s}
+@media (max-width:1000px){.tiers{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr}}
+@media (max-width:760px){
+  nav ul li:not(:last-child){display:none}
+  section{padding:110px 18px 90px;align-items:flex-end}
+  #hero{align-items:center}
+  .right{margin-left:0}
+  .tiers,.stats{grid-template-columns:1fr}
+  .card{padding:22px}
+  .term pre{font-size:12px;min-height:240px}
+  .copy{font-size:14px;white-space:nowrap}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.rise{opacity:1;transform:none;transition:none}.scrollhint::after,.caret{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="orbit" aria-hidden="true"></div>
+<div id="bar" aria-hidden="true"></div>
+
+<nav>
+  <a class="brand" href="#hero" aria-label="FluidGraph home">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="#60e8ff" stroke-width="3" stroke-linecap="round" fill="none"><path d="M14 42 L32 16 L50 36 L30 50 Z"/><path d="M32 16 L30 50" stroke="#a78bff"/></g><g fill="#fff"><circle cx="14" cy="42" r="4.5"/><circle cx="32" cy="16" r="5"/><circle cx="50" cy="36" r="4.5"/><circle cx="30" cy="50" r="4" fill="#ffd27a"/></g></svg>
+    FluidGraph
+  </a>
+  <ul>
+    <li><a href="#read">How it works</a></li>
+    <li><a href="#bolt">Assistants</a></li>
+    <li><a href="#measured">Measured</a></li>
+    <li><a href="#pricing">Pricing</a></li>
+    <li><a class="gh" href="https://github.com/devkancheti4-design/fluidgraph">GitHub</a></li>
+  </ul>
+</nav>
+
+<main>
+  <section id="hero" data-scene="long:.1,morph:0,reveal:.42,fire:.3,width:1.15,dist:10.5,tilt:.78,spin:.05,shift:.33,dim:1.35,neb:1,orbit:0">
+    <div class="wrap">
+      <div class="left">
+        <div class="eyebrow rise">Code graph · 41 assistants · Apache 2.0</div>
+        <h1 class="rise d1"><span class="glow">FluidGraph</span></h1>
+        <p class="lead rise d2">A living graph of your code, wired into your coding assistant. It knows what calls a function, what a change would break and which tests to run.</p>
+        <div class="cta rise d3">
+          <button class="copy" data-copy="pip install fluidgraph" aria-label="Copy the install command"><span><b>$</b> pip install fluidgraph</span><i>Copy</i></button>
+          <a class="btn" href="https://github.com/devkancheti4-design/fluidgraph">View on GitHub →</a>
+        </div>
+        <div class="pills rise d3">
+          <span class="pill"><em>No</em> model</span><span class="pill"><em>No</em> network</span><span class="pill"><em>No</em> dependencies</span><span class="pill"><em>32</em> languages</span>
+        </div>
+      </div>
+    </div>
+    <div class="scrollhint">Scroll</div>
+  </section>
+
+  <section id="read" data-scene="long:.35,morph:1,reveal:.55,fire:.3,width:1.3,dist:8.2,tilt:.3,spin:.07,shift:.32,dim:1,neb:.85,orbit:0">
+    <div class="wrap">
+      <div class="left card rise">
+        <div class="eyebrow">01 · Read</div>
+        <h2>Every definition becomes a point of light.</h2>
+        <p class="body">FluidGraph reads your source with fixed rules: every function, class, call, import and base class, in 32 languages. Python is read with Python's own parser. Files gather into the modules they belong to.</p>
+        <div class="facts">
+          <div class="fact"><strong>32</strong><span>languages</span></div>
+          <div class="fact"><strong>~4 s</strong><span>to build 1,231 files, 318,408 lines</span></div>
+          <div class="fact"><strong>0</strong><span>dependencies: pure Python</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="link" data-scene="long:1,morph:1.18,reveal:1,fire:.75,width:1.9,dist:7.8,tilt:.22,spin:.08,shift:-.3,dim:1,neb:.75,orbit:0">
+    <div class="wrap">
+      <div class="right card rise">
+        <div class="eyebrow">02 · Link</div>
+        <h2>Then it wires the links.</h2>
+        <p class="body">A name can be defined in many places. For each place a call could mean, FluidGraph weighs eight facts. Is it in the same file? Is it imported? Does the call name its class? A fixed table, the LINK law, turns the facts into an answer.</p>
+        <div class="legend">
+          <div><svg width="64" height="10" aria-hidden="true"><line x1="2" y1="5" x2="62" y2="5" stroke="#9ff3ff" stroke-width="3" stroke-linecap="round"/></svg><span>Sure<small>shown as a fact</small></span></div>
+          <div><svg width="64" height="10" aria-hidden="true"><line x1="2" y1="5" x2="62" y2="5" stroke="#b9a2ff" stroke-width="2.5" stroke-dasharray="6 6" stroke-linecap="round"/></svg><span>Likely<small>listed apart, and marked as likely</small></span></div>
+          <div><svg width="64" height="10" aria-hidden="true"><line x1="2" y1="5" x2="62" y2="5" stroke="#3a4266" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round"/></svg><span>No link<small>a name match the code does not back</small></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="mind" data-scene="long:.8,morph:2,reveal:1,fire:1,width:2.1,dist:5.6,tilt:.14,spin:.09,shift:.34,dim:1,neb:.7,orbit:0">
+    <div class="wrap">
+      <div class="left rise">
+        <div class="eyebrow">03 · Ask</div>
+        <h2>Ask what a change would break.</h2>
+        <div class="term" id="term">
+          <header><i></i><i></i><i></i></header>
+          <pre aria-label="Example: fluidgraph affected round_up"></pre>
+        </div>
+        <p class="body">Callers, callees, what a change reaches, the path between two things, what your uncommitted work touches and the tests to run. Each lookup first reads whatever changed, so the graph is never stale.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="bolt" data-scene="long:.7,morph:2,reveal:1,fire:.85,width:1.8,dist:7.4,tilt:.2,spin:.16,shift:-.28,dim:.95,neb:.8,orbit:1">
+    <div class="wrap">
+      <div class="right card rise">
+        <div class="eyebrow">04 · Bolt on</div>
+        <h2>One command. 41 assistants.</h2>
+        <p class="body">Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, VS Code, Windsurf, Cline, Zed, Kiro and more. <code style="font-family:var(--mono);color:var(--cyan)">fluidgraph uninstall</code> takes out exactly what was added.</p>
+        <div class="cta" style="margin-top:22px"><button class="copy" data-copy="fluidgraph install claude"><span><b>$</b> fluidgraph install claude</span><i>Copy</i></button></div>
+        <div class="hook"><b>From the code graph:</b><br>shop/money.py:12-14 with_tax; used by shop/cart.py:21 total</div>
+        <p class="body" style="font-size:15px">Hooks add one line of fact after a search, an edit or a prompt, only when it is worth it, and never block. An MCP server gives six tools: <span style="font-family:var(--mono);color:#cfe2ff">map, graph, find, get, ask, build</span>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="measured" data-scene="long:.6,morph:2,reveal:1,fire:.6,width:1.6,dist:10.5,tilt:.38,spin:.06,shift:0,dim:.32,neb:.9,orbit:0">
+    <div class="wrap">
+      <div class="center rise" style="max-width:820px">
+        <div class="eyebrow" style="justify-content:center">05 · Measured</div>
+        <h2>Checked against what really ran.</h2>
+        <p class="body" style="margin:14px auto 0;max-width:640px">Each link was compared with the calls programs really made while their own tests ran: 26,592 call sites in joblib and SciPy, two packages not used in making the rules.</p>
+      </div>
+      <div class="stats">
+        <div class="stat rise d1">
+          <div class="n glow"><span data-count="95.4">0</span>%</div>
+          <div class="vs">of links were right. Matching by name alone: <b>22.2%</b></div>
+          <div class="meter"><u data-w="95.4"></u></div><div class="meter"><u class="base" data-w="22.2"></u></div>
+        </div>
+        <div class="stat rise d2">
+          <div class="n glow"><span data-count="73.1">0</span>%</div>
+          <div class="vs">of real calls were found. Matching by name alone: <b>84.9%</b>, at 22.2% right</div>
+          <div class="meter"><u data-w="73.1"></u></div><div class="meter"><u class="base" data-w="84.9"></u></div>
+        </div>
+      </div>
+      <div class="note rise">Not measured yet: whether FluidGraph saves tokens or improves an assistant's work compared with plain search. Only Python links were measured; the other 31 languages were spot-checked.</div>
+      <div class="cols">
+        <div class="card rise"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5ce8ff" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><h3>Nothing leaves your machine</h3><p>No network calls. The graph lives in <span style="font-family:var(--mono)">.fluidgraph/</span> in your project and keeps itself out of Git.</p></div>
+        <div class="card rise d1"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a78bff" stroke-width="2"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="8"/></svg></div><h3>Same answer every time</h3><p>No model inside. The same code always gives the same graph, on any machine.</p></div>
+        <div class="card rise d2"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffd27a" stroke-width="2"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg></div><h3>Quiet unless it helps</h3><p>A hook takes about 0.15 seconds, says each thing once per session, and prints nothing on an error.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing" data-scene="long:.2,morph:.35,reveal:.7,fire:.45,width:1.3,dist:9.4,tilt:.7,spin:.04,shift:0,dim:.45,neb:1,orbit:0">
+    <div class="wrap">
+      <div class="center rise" style="max-width:760px">
+        <div class="eyebrow" style="justify-content:center">06 · Pricing</div>
+        <h2>Free for good. Paid when your team grows.</h2>
+        <p class="body" style="margin:14px auto 0">The tool is free and open source under Apache 2.0, with nothing held back. Paid plans will add services around it.</p>
+        <div class="toggle" role="group" aria-label="Billing period">
+          <button type="button" class="on" data-bill="year">Yearly<small>save up to 33%</small></button>
+          <button type="button" data-bill="month">Monthly</button>
+        </div>
+      </div>
+      <div class="tiers">
+        <div class="tier rise">
+          <h3>Free</h3>
+          <div class="who">For everyone, forever</div>
+          <div class="price"><b>$0</b></div>
+          <div class="bill">Apache 2.0 · no account</div>
+          <ul>
+            <li>Unlimited repositories, any size</li>
+            <li>32 languages</li>
+            <li>41 assistants: hooks, MCP, skill</li>
+            <li>Callers, affected, diff, path, ask</li>
+            <li>Offline map and exports</li>
+            <li>Runs on your machine, no network</li>
+          </ul>
+          <button class="btn primary copy-plain" data-copy="pip install fluidgraph">pip install fluidgraph</button>
+        </div>
+        <div class="tier hot rise d1">
+          <span class="tag">Recommended</span>
+          <h3>Pro <span class="soon">Early access</span></h3>
+          <div class="who">For one developer</div>
+          <div class="price"><b data-y="$10" data-m="$15">$10</b><span>/ month</span></div>
+          <div class="bill" data-y="billed yearly, $120" data-m="billed monthly">billed yearly, $120</div>
+          <ul>
+            <li class="plus">Everything in Free, plus:</li>
+            <li>Pull-request reports: what each change reaches, and the tests to run</li>
+            <li>Your graphs kept in step across your machines</li>
+            <li>Priority fixes for what you report</li>
+          </ul>
+          <a class="btn" href="https://github.com/devkancheti4-design/fluidgraph/issues/new?title=Waitlist%3A%20Pro&amp;body=I%20would%20like%20early%20access%20to%20FluidGraph%20Pro.">Join the waitlist</a>
+        </div>
+        <div class="tier rise d2">
+          <h3>Teams <span class="soon">Early access</span></h3>
+          <div class="who">From 2 seats</div>
+          <div class="price"><b data-y="$20" data-m="$29">$20</b><span>/ seat / month</span></div>
+          <div class="bill" data-y="billed yearly, $240 a seat" data-m="billed monthly">billed yearly, $240 a seat</div>
+          <ul>
+            <li class="plus">Everything in Pro, plus:</li>
+            <li>One shared graph for the whole team</li>
+            <li>A weekly digest: what changed, and what it reaches</li>
+            <li>A private support channel</li>
+          </ul>
+          <a class="btn" href="https://github.com/devkancheti4-design/fluidgraph/issues/new?title=Waitlist%3A%20Teams&amp;body=I%20would%20like%20early%20access%20to%20FluidGraph%20Teams.">Join the waitlist</a>
+        </div>
+        <div class="tier rise d3">
+          <h3>Enterprise</h3>
+          <div class="who">For large codebases</div>
+          <div class="price"><b>Custom</b></div>
+          <div class="bill">yearly agreement</div>
+          <ul>
+            <li class="plus">Everything in Teams, plus:</li>
+            <li>Runs in your own cloud</li>
+            <li>Help setting it up on your codebases</li>
+            <li>Support agreement and invoicing</li>
+          </ul>
+          <a class="btn" href="https://github.com/devkancheti4-design/fluidgraph/issues/new?title=Enterprise%20enquiry&amp;body=Tell%20us%20about%20your%20codebase%20and%20team.">Talk to us</a>
+        </div>
+      </div>
+      <p class="fine center">Pro, Teams and Enterprise are in early access and not on sale yet. Join a waitlist and you will hear when they open. Free stays free.</p>
+    </div>
+  </section>
+</main>
+
+<footer data-scene="long:.12,morph:0,reveal:.3,fire:.2,width:1,dist:10,tilt:.8,spin:.03,shift:0,dim:.6,neb:1,orbit:0">
+  <div class="wrap">
+    <div>
+      <a class="brand" href="#hero" style="margin-bottom:12px;display:inline-flex">FluidGraph</a>
+      <p>Free and open source under the Apache License 2.0. © 2026 Devieswar Kancheti.</p>
+    </div>
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="https://github.com/devkancheti4-design/fluidgraph">GitHub</a></li>
+        <li><a href="https://pypi.org/project/fluidgraph/">PyPI</a></li>
+        <li><a href="https://github.com/devkancheti4-design/fluidgraph/blob/main/docs/commands.md">Commands</a></li>
+        <li><a href="https://github.com/devkancheti4-design/fluidgraph/blob/main/docs/assistants.md">Assistants</a></li>
+        <li><a href="https://github.com/devkancheti4-design/fluidgraph/blob/main/LICENSE">License</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+"use strict";
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const small = Math.min(innerWidth, innerHeight) < 700 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+
+/* ---------- the page: reveal, counters, terminal, copy, pricing ---------- */
+const seen = new IntersectionObserver(es => {
+  for (const e of es) if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
+}, {threshold: .18});
+document.querySelectorAll(".rise").forEach(el => seen.observe(el));
+
+const counted = new IntersectionObserver(es => {
+  for (const e of es) {
+    if (!e.isIntersecting) continue;
+    counted.unobserve(e.target);
+    const el = e.target, to = parseFloat(el.dataset.count), t0 = performance.now(), dur = reduce ? 0 : 1600;
+    const step = now => {
+      const t = dur ? Math.min(1, (now - t0) / dur) : 1, k = 1 - Math.pow(1 - t, 4);
+      el.textContent = (to * k).toFixed(1);
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    el.closest(".stat").querySelectorAll(".meter u").forEach(u => { u.style.width = u.dataset.w + "%"; });
+  }
+}, {threshold: .5});
+document.querySelectorAll("[data-count]").forEach(el => counted.observe(el));
+
+const TERM = [
+  ["cmd", "fluidgraph affected round_up"],
+  ["h", "changing round_up reaches 4 places and 0 tests"],
+  ["d", "directly:"],
+  ["o", "  shop/cart.py:24  <span class=k>Cart.receipt</span>  calls round_up"],
+  ["o", "  shop/money.py:14  <span class=k>with_tax</span>  calls round_up"],
+  ["d", "2 steps away:"],
+  ["o", "  shop/cart.py:21  <span class=k>Cart.total</span>  calls with_tax"],
+  ["d", "3 steps away:"],
+  ["o", "  shop/cart.py:28  <span class=k>checkout</span>  calls Cart.total"],
+];
+const pre = document.querySelector("#term pre");
+const typed = new IntersectionObserver(async es => {
+  if (!es.some(e => e.isIntersecting)) return;
+  typed.disconnect();
+  const wait = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
+  let html = "";
+  for (const [kind, text] of TERM) {
+    if (kind === "cmd") {
+      for (let i = 0; i <= text.length; i++) {
+        pre.innerHTML = html + '<span class=p>$</span> ' + text.slice(0, i) + '<span class=caret></span>';
+        await wait(38);
+      }
+      html += '<span class=p>$</span> ' + text + "\n";
+      await wait(260);
+    } else {
+      html += (kind === "h" ? "<span class=h>" : kind === "d" ? "<span class=d>" : "<span>") + text + "</span>\n";
+      pre.innerHTML = html + '<span class=caret></span>';
+      await wait(120);
+    }
+  }
+  pre.innerHTML = html + '<span class=p>$</span> <span class=caret></span>';
+}, {threshold: .4});
+typed.observe(pre);
+
+const copyText = async (text, el) => {
+  try { await navigator.clipboard.writeText(text); }
+  catch (_) {
+    const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand("copy"); } catch (_) {} t.remove();
+  }
+  const i = el.querySelector("i");
+  el.classList.add("done");
+  if (i) { i.textContent = "Copied"; setTimeout(() => { i.textContent = "Copy"; el.classList.remove("done"); }, 1600); }
+  else { const old = el.textContent; el.textContent = "Copied"; setTimeout(() => { el.textContent = old; el.classList.remove("done"); }, 1600); }
+};
+document.querySelectorAll("[data-copy]").forEach(el => el.addEventListener("click", () => copyText(el.dataset.copy, el)));
+
+document.querySelectorAll(".toggle button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".toggle button").forEach(x => x.classList.toggle("on", x === b));
+  const k = b.dataset.bill === "year" ? "y" : "m";
+  document.querySelectorAll(".tier [data-y]").forEach(el => { el.textContent = el.dataset[k]; });
+}));
+
+/* ---------- scroll scenes ---------- */
+const KEYS = ["morph", "reveal", "fire", "width", "dist", "tilt", "spin", "shift", "dim", "neb", "orbit", "long"];
+const scenes = [...document.querySelectorAll("[data-scene]")].map(el => {
+  const v = {};
+  for (const part of el.dataset.scene.split(",")) { const [k, x] = part.split(":"); v[k] = parseFloat(x); }
+  return {el, v};
+});
+const mobileShift = () => innerWidth < 760;
+let anchors = [];
+const measure = () => {
+  anchors = scenes.map(s => {
+    const r = s.el.getBoundingClientRect();
+    return Math.max(0, r.top + scrollY + r.height / 2 - innerHeight / 2);
+  });
+};
+const target = {};
+const smooth = x => x * x * (3 - 2 * x);
+const aim = () => {
+  const y = scrollY;
+  let k = 0;
+  while (k < anchors.length - 1 && y >= anchors[k + 1]) k++;
+  const a = scenes[k].v, b = scenes[Math.min(k + 1, scenes.length - 1)].v;
+  const span = anchors[Math.min(k + 1, anchors.length - 1)] - anchors[k];
+  const t = span > 0 ? smooth(Math.min(1, Math.max(0, (y - anchors[k]) / span))) : 0;
+  for (const key of KEYS) target[key] = a[key] + (b[key] - a[key]) * t;
+  if (mobileShift()) target.shift = 0;
+  const doc = document.documentElement.scrollHeight - innerHeight;
+  document.getElementById("bar").style.transform = "scaleX(" + (doc > 0 ? y / doc : 0) + ")";
+};
+measure(); aim();
+const cur = Object.assign({}, target);
+addEventListener("scroll", aim, {passive: true});
+addEventListener("resize", () => { measure(); aim(); });
+addEventListener("load", () => { measure(); aim(); });
+
+/* ---------- the sky ---------- */
+const canvas = document.getElementById("sky");
+const gl = canvas.getContext("webgl2", {antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance"});
+if (!gl) { document.documentElement.classList.add("flat"); return; }
+
+let seed = 20261212;
+const R = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const G = () => { let u = 0; while (!u) u = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * R()); };
+const dirn = () => { const x = G(), y = G(), z = G(), l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+
+const N = small ? 3200 : 7600;
+const K = small ? 26 : 40;
+const S = 1.55;
+const folds = (x, y, z) => Math.sin(x * 7.1 + Math.sin(z * 4.3) * 1.6) * Math.sin(z * 6.3 + Math.sin(y * 5.1) * 1.4) + .45 * Math.sin(y * 9 + x * 3);
+function brainPoint() {
+  const t = R();
+  if (t < .8) {
+    for (;;) {
+      const s = R() < .5 ? -1 : 1, u = dirn(), outer = R() < .86, k = outer ? 1 : .3 + .6 * R();
+      let x = s * .6 + u[0] * .8 * k, y = .16 + u[1] * .86 * k, z = u[2] * 1.24 * k;
+      if (s * x < .06) { if (R() < .75) continue; x = s * (.06 + R() * .03); }
+      if (y < -.32) y = -.32 + (y + .32) * .42;
+      if (z > .55 && y < .1) y += (z - .55) * .25;               // the frontal lobe rises
+      if (outer) {
+        const f = folds(x, y, z);
+        if (f < -.3 && R() < .8) continue;                       // fewer points in the grooves
+        const g = 1 + .055 * f;
+        x = s * .6 + (x - s * .6) * g; y = .16 + (y - .16) * g; z *= g;
+      }
+      return [x * S, y * S, z * S];
+    }
+  }
+  if (t < .93) {
+    const s = R() < .5 ? -1 : 1, u = dirn(), k = R() < .85 ? 1 : .5 + .4 * R();
+    let x = s * .3 + u[0] * .42 * k, y = -.52 + u[1] * .28 * k, z = -.8 + u[2] * .36 * k;
+    y += .018 * Math.sin(y * 70);
+    return [x * S, y * S, z * S];
+  }
+  const h = R(), a = R() * Math.PI * 2, r = .16 * (1 - .35 * h) * Math.sqrt(R());
+  return [Math.cos(a) * r * S, (-.42 - h * .95) * S, (-.32 - h * .28 + Math.sin(a) * r) * S];
+}
+
+const brain = new Float32Array(N * 3), seeds = new Float32Array(N);
+for (let i = 0; i < N; i++) { const p = brainPoint(); brain.set(p, i * 3); seeds[i] = R(); }
+// modules: farthest-point seeds on the brain, every node belongs to the nearest
+const hubs = [Math.floor(R() * N)], dmin = new Float32Array(N).fill(1e9);
+const d2 = (i, j) => { const dx = brain[i*3] - brain[j*3], dy = brain[i*3+1] - brain[j*3+1], dz = brain[i*3+2] - brain[j*3+2]; return dx*dx + dy*dy + dz*dz; };
+while (hubs.length < K) {
+  const h = hubs[hubs.length - 1]; let best = 0, bi = 0;
+  for (let i = 0; i < N; i++) { const d = d2(i, h); if (d < dmin[i]) dmin[i] = d; if (dmin[i] > best) { best = dmin[i]; bi = i; } }
+  hubs.push(bi);
+}
+const group = new Uint16Array(N);
+for (let i = 0; i < N; i++) { let best = 1e9; for (let c = 0; c < K; c++) { const d = d2(i, hubs[c]); if (d < best) { best = d; group[i] = c; } } }
+
+// formation 1: modules floating apart; formation 0: a spiral galaxy of star clusters
+const centers = [], gal = [];
+for (let c = 0; c < K; c++) {
+  const y = 1 - 2 * (c + .5) / K, r = Math.sqrt(1 - y * y), th = c * 2.39996;
+  const rad = 2.55 + .35 * R();
+  centers.push([Math.cos(th) * r * rad, y * rad * .78, Math.sin(th) * r * rad]);
+  const arm = c % 3, gr = .5 + 4.1 * Math.pow((c + R()) / K, .9), ga = arm * 2.0944 + gr * 1.55 + G() * .12;
+  gal.push([Math.cos(ga) * gr, G() * .1, Math.sin(ga) * gr]);
+}
+const COLS = 1024, rows = Math.ceil(N / COLS);
+const tex = new Float32Array(COLS * rows * 3 * 4);
+const put = (k, i, x, y, z, w) => { const o = ((k * rows + (i >> 10)) * COLS + (i & 1023)) * 4; tex[o] = x; tex[o + 1] = y; tex[o + 2] = z; tex[o + 3] = w; };
+for (let i = 0; i < N; i++) {
+  const c = group[i], h = hubs[c];
+  const ox = brain[i*3] - brain[h*3], oy = brain[i*3+1] - brain[h*3+1], oz = brain[i*3+2] - brain[h*3+2];
+  const cc = centers[c], gg = gal[c];
+  put(1, i, cc[0] + ox * .62 + G() * .025, cc[1] + oy * .62 + G() * .025, cc[2] + oz * .62 + G() * .025, seeds[i]);
+  if (R() < .5) {                                                   // field stars along the arms of the disc
+    const core = R() < .16, r = core ? Math.abs(G()) * .45 : .3 + 4.4 * Math.pow(R(), .85), arm = Math.floor(R() * 3), a = arm * 2.0944 + r * 1.55 + G() * (core ? 3 : .1 + .035 * r);
+    put(0, i, Math.cos(a) * r + G() * .08, G() * .08 * (1.5 - r / 5), Math.sin(a) * r + G() * .08, seeds[i]);
+  } else {
+    put(0, i, gg[0] + ox * .28, gg[1] + oy * .1, gg[2] + oz * .28, seeds[i]);
+  }
+  put(2, i, brain[i*3], brain[i*3+1], brain[i*3+2], seeds[i]);
+}
+
+// links: the nearest neighbours on the brain, and long links between modules
+const cell = .24, grid = new Map(), key = (x, y, z) => x * 73856093 ^ y * 19349663 ^ z * 83492791;
+for (let i = 0; i < N; i++) {
+  const k = key(Math.floor(brain[i*3] / cell), Math.floor(brain[i*3+1] / cell), Math.floor(brain[i*3+2] / cell));
+  (grid.get(k) || grid.set(k, []).get(k)).push(i);
+}
+const edges = [], have = new Set();
+const addEdge = (a, b, kind) => { const lo = Math.min(a, b), hi = Math.max(a, b), id = lo * N + hi; if (a === b || have.has(id)) return; have.add(id); edges.push(a, b, kind); };
+for (let i = 0; i < N; i++) {
+  const cx = Math.floor(brain[i*3] / cell), cy = Math.floor(brain[i*3+1] / cell), cz = Math.floor(brain[i*3+2] / cell);
+  const near = [];
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+    const list = grid.get(key(cx + dx, cy + dy, cz + dz)); if (!list) continue;
+    for (const j of list) if (j !== i) { const d = d2(i, j); if (d < .3 * .3) near.push([d, j]); }
+  }
+  near.sort((a, b) => a[0] - b[0]);
+  const want = R() < .5 ? 2 : 3;
+  for (let n = 0; n < Math.min(want, near.length); n++) addEdge(i, near[n][1], R() < .82 ? 0 : 1);
+}
+for (let c = 0; c < K; c++) {
+  for (let m = 0; m < 3; m++) addEdge(hubs[c], hubs[Math.floor(R() * K)], 2);
+}
+for (let m = 0; m < (small ? 160 : 420); m++) {
+  const a = Math.floor(R() * N), b = Math.floor(R() * N);
+  if (group[a] !== group[b]) addEdge(a, b, 2);
+}
+const E = edges.length / 3;
+
+// GPU
+const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+const prog = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
+const HEAD = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D uPos; uniform int uRows; uniform float uMorph, uTime, uShift, uLift, uDist; uniform mat4 uPV;
+float depthFade(float w){ return clamp(1.2 - (w - uDist) * .17, .32, 1.); }
+vec4 tap(int i, int k){ return texelFetch(uPos, ivec2(i & 1023, (i >> 10) + uRows * k), 0); }
+float ss(float t){ return t * t * t * (t * (t * 6. - 15.) + 10.); }
+vec3 nodePos(int i, out float seed){
+  vec4 a = tap(i, 0), b = tap(i, 1), c = tap(i, 2);
+  seed = a.w;
+  float m = uMorph, t; vec3 p;
+  if (m <= 1.) { t = clamp((m - seed * .3) / .7, 0., 1.); p = mix(a.xyz, b.xyz, ss(t)); }
+  else { t = clamp((m - 1. - seed * .3) / .7, 0., 1.); p = mix(b.xyz, c.xyz, ss(t)); }
+  float swirl = sin(t * 3.14159) * .55;
+  p += swirl * vec3(sin(seed * 41. + uTime * .9), cos(seed * 29. + uTime * .7), sin(seed * 17. - uTime * .8)) * .5;
+  p *= 1. + .012 * sin(uTime * 1.3 + seed * 6.2832);
+  return p;
+}
+vec4 place(vec3 p){ vec4 c = uPV * vec4(p, 1.); c.x += uShift * c.w; c.y += uLift * c.w; return c; }
+`;
+const pointProg = prog(HEAD + `
+in float aIdx;
+uniform float uSize, uFire, uDim;
+out vec3 vCol; out float vFlash, vA;
+void main(){
+  float seed; vec3 p = nodePos(int(aIdx), seed);
+  vec4 c = place(p); gl_Position = c;
+  float hub = step(.985, fract(seed * 13.37));
+  float wave = sin(dot(p, vec3(.8, .35, .5)) * 3.1 - uTime * 2.3 + seed * .7);
+  vFlash = pow(max(wave, 0.), 16.) * uFire;
+  float tw = .72 + .28 * sin(uTime * (1. + seed * 2.) + seed * 50.);
+  gl_PointSize = clamp(uSize * sqrt(uDist / 6.) * (1. + hub * 1.7 + vFlash * 1.1) * tw / max(c.w, .5), 1., 64.);
+  vCol = mix(vec3(.36, .91, 1.), vec3(.64, .47, 1.), smoothstep(.25, .95, fract(seed * 7.1)));
+  vCol = mix(vCol, vec3(1., .83, .48), hub * .85);
+  vA = uDim * (.5 + .5 * tw) * depthFade(c.w);
+}`, `#version 300 es
+precision highp float;
+in vec3 vCol; in float vFlash, vA; out vec4 o;
+void main(){
+  vec2 d = gl_PointCoord * 2. - 1.; float r2 = dot(d, d); if (r2 > 1.) discard;
+  float core = exp(-r2 * 13.), halo = exp(-r2 * 3.2) * .3;
+  vec3 col = vCol * (core * 1.35 + halo) + vec3(1., .9, .72) * core * vFlash * 2.2;
+  o = vec4(col * vA, 1.);
+}`);
+const edgeProg = prog(HEAD + `
+in vec2 aEnds; in vec2 aCorner; in vec3 aInfo;
+uniform vec2 uRes; uniform float uWidth, uReveal, uFire, uDim, uLong;
+out float vT, vSide, vA, vKind, vPulse, vLen, vRnd;
+void main(){
+  float sa, sb; vec3 pa = nodePos(int(aEnds.x), sa), pb = nodePos(int(aEnds.y), sb);
+  vec4 ca = place(pa), cb = place(pb);
+  vec2 xa = ca.xy / ca.w * uRes * .5, xb = cb.xy / cb.w * uRes * .5;
+  vec2 dir = xb - xa; float L = length(dir); dir = L > 1e-4 ? dir / L : vec2(1., 0.);
+  vec4 c = aCorner.x < .5 ? ca : cb;
+  float kind = aInfo.z;
+  float w = uWidth * (kind > 1.5 ? 1.25 : kind > .5 ? .8 : 1.);
+  c.xy += vec2(-dir.y, dir.x) * aCorner.y * w / uRes * 2. * c.w;
+  gl_Position = c;
+  vT = aCorner.x; vSide = aCorner.y; vKind = kind; vLen = L; vRnd = aInfo.y;
+  float len = distance(pa, pb);
+  float fade = kind > 1.5 ? smoothstep(9., 5., len) : smoothstep(.62, .3, len);
+  float shown = smoothstep(aInfo.x - .08, aInfo.x, uReveal);
+  vA = shown * fade * uDim * (kind > 1.5 ? .3 * uLong : kind > .5 ? .5 : .78) * depthFade(c.w);
+  vPulse = step(aInfo.y, uFire * (kind > 1.5 ? .9 : .5));
+}`, `#version 300 es
+precision highp float;
+uniform float uTime;
+in float vT, vSide, vA, vKind, vPulse, vLen, vRnd; out vec4 o;
+void main(){
+  float across = 1. - abs(vSide);
+  float soft = across * across, core = smoothstep(.5, 1., across);
+  vec3 col = vKind > 1.5 ? vec3(.86, .56, 1.) : vKind > .5 ? vec3(.68, .52, 1.) : vec3(.42, .9, 1.);
+  float a = vA * (soft * .5 + core * .7);
+  if (vKind > .5 && vKind < 1.5) a *= step(.42, fract(vT * max(vLen / 10., 1.)));
+  float s = fract(uTime * (.22 + .3 * vRnd) + vRnd * 13.);
+  float pulse = vPulse * exp(-pow((vT - s) * (vKind > 1.5 ? 9. : 6.), 2.));
+  vec3 c = col * a + vec3(1., .86, .58) * pulse * (core * 1.7 + soft * .5) * min(vA * 2.4, 1.);
+  o = vec4(c, 1.);
+}`);
+const skyProg = prog(`#version 300 es
+in vec2 aP; void main(){ gl_Position = vec4(aP, 0., 1.); }`, `#version 300 es
+precision highp float;
+uniform vec2 uRes; uniform float uTime, uScroll, uNeb; uniform vec4 uCore;
+out vec4 o;
+float h(vec2 p){ uvec2 q = uvec2(ivec2(floor(p)) + 32768); uint v = q.x * 1664525u + q.y * 1013904223u; v ^= v >> 16; v *= 2246822519u; v ^= v >> 13; v *= 3266489917u; v ^= v >> 16; return float(v) / 4294967295.; }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
+  return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y); }
+float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 5; i++){ v += a * n(p); p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return v; }
+void main(){
+  vec2 uv = (gl_FragCoord.xy - .5 * uRes) / uRes.y;
+  vec2 q = uv * 1.5 + vec2(.0, uScroll * .5);
+  float w = fbm(q * 1.2 + uTime * .015);
+  float c1 = fbm(q + w * 1.6 + vec2(uTime * .01, 0.));
+  float c2 = fbm(q * 2.1 - w + 3.1);
+  vec3 col = vec3(.008, .01, .024);
+  col += vec3(.16, .08, .38) * smoothstep(.42, .9, c1) * .9;
+  col += vec3(.02, .22, .34) * smoothstep(.5, .95, c2) * .8;
+  col += vec3(.38, .06, .28) * pow(smoothstep(.55, 1., c1 * c2 * 1.7), 2.) * .6;
+  col *= uNeb;
+  vec2 dc = (gl_FragCoord.xy - uCore.xy) / uCore.z;
+  float r2 = dot(dc, dc);
+  col += (vec3(.55, .42, 1.) * exp(-r2 * 1.6) * .55 + vec3(1., .85, .6) * exp(-r2 * 9.) * .5) * uCore.w;
+  vec2 g = floor((gl_FragCoord.xy + vec2(0., uScroll * 140.)) / 1.5);
+  float s = h(g);
+  col += step(.9982, s) * vec3(.85, .9, 1.) * (.45 + .55 * sin(uTime * (1.5 + s * 3.) + s * 90.));
+  col *= 1. - .55 * dot(uv * .9, uv * .9);
+  o = vec4(col, 1.);
+}`);
+
+const texture = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, texture);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, COLS, rows * 3, 0, gl.RGBA, gl.FLOAT, tex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+const vaoOf = (program, attrs, index) => {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  for (const [name, size, data] of attrs) {
+    const loc = gl.getAttribLocation(program, name); if (loc < 0) continue;
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+  }
+  if (index) { const b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); }
+  gl.bindVertexArray(null); return vao;
+};
+const idx = new Float32Array(N); for (let i = 0; i < N; i++) idx[i] = i;
+const pointVao = vaoOf(pointProg, [["aIdx", 1, idx]]);
+const ends = new Float32Array(E * 8), corner = new Float32Array(E * 8), info = new Float32Array(E * 12), tri = new Uint32Array(E * 6);
+const CORNERS = [0, -1, 0, 1, 1, -1, 1, 1];
+for (let e = 0; e < E; e++) {
+  const a = edges[e * 3], b = edges[e * 3 + 1], kind = edges[e * 3 + 2], r1 = R(), r2 = R();
+  for (let v = 0; v < 4; v++) {
+    const o = e * 4 + v;
+    ends[o * 2] = a; ends[o * 2 + 1] = b;
+    corner[o * 2] = CORNERS[v * 2]; corner[o * 2 + 1] = CORNERS[v * 2 + 1];
+    info[o * 3] = r1; info[o * 3 + 1] = r2; info[o * 3 + 2] = kind;
+  }
+  tri.set([e * 4, e * 4 + 1, e * 4 + 2, e * 4 + 2, e * 4 + 1, e * 4 + 3], e * 6);
+}
+const edgeVao = vaoOf(edgeProg, [["aEnds", 2, ends], ["aCorner", 2, corner], ["aInfo", 3, info]], tri);
+const skyVao = vaoOf(skyProg, [["aP", 2, new Float32Array([-1, -1, 3, -1, -1, 3])]]);
+
+const U = (p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
+const common = ["uPos", "uRows", "uMorph", "uTime", "uShift", "uLift", "uDist", "uPV"];
+const uPoint = U(pointProg, [...common, "uSize", "uFire", "uDim"]);
+const uEdge = U(edgeProg, [...common, "uRes", "uWidth", "uReveal", "uFire", "uDim", "uLong"]);
+const uSky = U(skyProg, ["uRes", "uTime", "uScroll", "uNeb", "uCore"]);
+
+// camera
+const persp = (fov, asp, n, f) => { const t = 1 / Math.tan(fov / 2), nf = 1 / (n - f);
+  return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) * nf, -1, 0, 0, 2 * f * n * nf, 0]; };
+const look = (e, c, up) => {
+  let zx = e[0] - c[0], zy = e[1] - c[1], zz = e[2] - c[2]; let l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l;
+  let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx; l = Math.hypot(xx, xy, xz); xx /= l; xy /= l; xz /= l;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  return [xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0, -(xx * e[0] + xy * e[1] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1];
+};
+const mul = (a, b) => { const o = new Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; };
+
+let W = 0, H = 0, dpr = 1;
+const resize = () => {
+  dpr = Math.min(devicePixelRatio || 1, small ? 1.5 : 1.75);
+  W = Math.floor(innerWidth * dpr); H = Math.floor(innerHeight * dpr);
+  canvas.width = W; canvas.height = H;
+};
+resize(); addEventListener("resize", resize);
+
+// the 41 assistants, on a ring around the mind
+const NAMES = ["Claude Code","Codex","Cursor","Gemini CLI","Copilot CLI","VS Code","Windsurf","Cline","Cline CLI","Roo Code","Kilo Code","OpenCode","Factory Droid","Qwen Code","Grok Build","Goose","Amp","Crush","Zed","Kiro","Junie","Antigravity","Trae","Augment","CodeBuddy","Continue","Kimi Code","Warp","iFlow","Rovo Dev","OpenHands","Mistral Vibe","Hermes","Mastra Code","fx","Claude Desktop","Pi","OpenClaw","Qoder","Devin","Forge Code"];
+const orbit = document.getElementById("orbit");
+const tags = NAMES.map(n => { const s = document.createElement("span"); s.textContent = n; orbit.appendChild(s); return s; });
+
+let mx = 0, my = 0, pmx = 0, pmy = 0;
+addEventListener("pointermove", e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; }, {passive: true});
+
+let yaw = .6, last = performance.now(), clock = 0, running = true;
+document.addEventListener("visibilitychange", () => { running = !document.hidden; if (running) { last = performance.now(); requestAnimationFrame(frame); } });
+
+function frame(now) {
+  if (!running) return;
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const ease = 1 - Math.exp(-dt * (reduce ? 20 : 3.2));
+  for (const k of KEYS) cur[k] += (target[k] - cur[k]) * ease;
+  clock += dt * (reduce ? .15 : 1);
+  yaw += dt * cur.spin * (reduce ? .2 : 1);
+  pmx += (mx - pmx) * .05; pmy += (my - pmy) * .05;
+
+  const tall = W < H, tilt = cur.tilt + pmy * .18, yw = yaw + pmx * .35, d = cur.dist * (tall ? 1.45 : 1), lift = tall ? .3 : 0;
+  const eye = [d * Math.cos(tilt) * Math.sin(yw), d * Math.sin(tilt), d * Math.cos(tilt) * Math.cos(yw)];
+  const PV = mul(persp(.82, W / H, .1, 100), look(eye, [0, -.05, 0], [0, 1, 0]));
+  const shift = cur.shift;
+
+  gl.viewport(0, 0, W, H);
+  gl.disable(gl.BLEND);
+  gl.useProgram(skyProg);
+  gl.uniform2f(uSky.uRes, W, H); gl.uniform1f(uSky.uTime, clock); gl.uniform1f(uSky.uScroll, scrollY / Math.max(1, innerHeight)); gl.uniform1f(uSky.uNeb, cur.neb);
+  { const cx = PV[12], cy = PV[13], cw = PV[15];
+    const glow = .9 * (1 - Math.min(1, cur.morph / .7)) + .14 * Math.max(0, Math.min(1, cur.morph - 1));
+    gl.uniform4f(uSky.uCore, (cx / cw + shift + 1) / 2 * W, (cy / cw + lift + 1) / 2 * H, H * 1.25 / d, glow * cur.dim); }
+  gl.bindVertexArray(skyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture);
+  const shared = u => { gl.uniform1i(u.uPos, 0); gl.uniform1i(u.uRows, rows); gl.uniform1f(u.uMorph, cur.morph); gl.uniform1f(u.uTime, clock); gl.uniform1f(u.uShift, shift); gl.uniform1f(u.uLift, lift); gl.uniform1f(u.uDist, d); gl.uniformMatrix4fv(u.uPV, false, PV); };
+
+  gl.useProgram(edgeProg); shared(uEdge);
+  gl.uniform2f(uEdge.uRes, W, H); gl.uniform1f(uEdge.uWidth, cur.width * dpr * (small ? .85 : 1));
+  gl.uniform1f(uEdge.uReveal, cur.reveal); gl.uniform1f(uEdge.uFire, cur.fire); gl.uniform1f(uEdge.uDim, cur.dim); gl.uniform1f(uEdge.uLong, cur.long);
+  gl.bindVertexArray(edgeVao); gl.drawElements(gl.TRIANGLES, E * 6, gl.UNSIGNED_INT, 0);
+
+  gl.useProgram(pointProg); shared(uPoint);
+  gl.uniform1f(uPoint.uSize, 26 * dpr * (small ? .9 : 1)); gl.uniform1f(uPoint.uFire, cur.fire); gl.uniform1f(uPoint.uDim, cur.dim);
+  gl.bindVertexArray(pointVao); gl.drawArrays(gl.POINTS, 0, N);
+
+  // the ring of assistants
+  if (cur.orbit > .01) {
+    orbit.style.display = "";
+    const ring = 3.35, tiltR = .42;
+    for (let i = 0; i < tags.length; i++) {
+      const a = i / tags.length * Math.PI * 2 + clock * .12;
+      let x = Math.cos(a) * ring, z = Math.sin(a) * ring, y = Math.sin(a * 2 + clock * .3) * .12;
+      const y2 = y * Math.cos(tiltR) - z * Math.sin(tiltR), z2 = y * Math.sin(tiltR) + z * Math.cos(tiltR);
+      const c = [0, 0, 0, 0];
+      for (let r = 0; r < 4; r++) c[r] = PV[r] * x + PV[4 + r] * y2 + PV[8 + r] * z2 + PV[12 + r];
+      if (c[3] <= .1) { tags[i].style.opacity = 0; continue; }
+      const sx = (c[0] / c[3] + shift + 1) / 2 * innerWidth, sy = (1 - c[1] / c[3] - lift) / 2 * innerHeight;
+      const depth = Math.min(1, Math.max(0, (d + ring - c[3]) / (2 * ring)));
+      const sc = .72 + .42 * depth;
+      tags[i].style.opacity = (cur.orbit * (.18 + .82 * depth * depth)).toFixed(3);
+      tags[i].style.transform = `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) translate(-50%,-50%) scale(${sc.toFixed(3)})`;
+      tags[i].style.zIndex = Math.round(depth * 100);
+    }
+  } else if (orbit.style.display !== "none") orbit.style.display = "none";
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
